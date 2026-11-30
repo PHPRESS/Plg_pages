@@ -1,0 +1,28 @@
+<?php
+/**
+ * @var PluginApi $api
+ * @var array $page
+ * @var string $html  Html::render() 済み（サニタイズ済み）の本文
+ * @var bool $canEdit
+ */
+?>
+<div class="layout">
+  <div class="layout__main">
+    <article class="entry entry--page">
+      <header class="entry__header">
+        <?php if (!(int) $page['is_published']): ?>
+          <p class="alert alert--info">このページは非公開です（編集者以上の人だけに表示されています）。</p>
+        <?php endif; ?>
+        <h1 class="entry__title"><?= e($page['title']) ?></h1>
+        <?php if ($canEdit): ?>
+          <a class="btn btn--sm" href="<?= e($api->adminUrl('', ['id' => (int) $page['id']])) ?>">このページを編集</a>
+        <?php endif; ?>
+      </header>
+
+      <div class="entry-content">
+        <?= $html ?>
+      </div>
+    </article>
+  </div>
+  <?= render('front/_sidebar') ?>
+</div>
