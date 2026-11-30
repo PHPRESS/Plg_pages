@@ -4,7 +4,7 @@ declare(strict_types=1);
 /**
  * 固定ページプラグインの本体
  *
- * 閲覧側   GET /page/{slug}           固定ページを表示（非公開のページは編集者以上だけが見られる）
+ * 閲覧側   GET /page/{slug}           固定ページを表示（見られるロールをページごとに選べる。非公開のページは編集者以上だけ）
  * 管理画面 /admin/plugin/pages        一覧（?action=new で新規、?id={id} で編集。POST で保存・削除）
  */
 final class PagesPlugin
@@ -12,14 +12,40 @@ final class PagesPlugin
     /** スラッグ：半角英小文字・数字・-・_ で 100 文字以内（先頭は英数字） */
     public const SLUG_PATTERN = '/^[a-z0-9][a-z0-9_\-]{0,99}$/';
 
-    /** 管理画面を使えるロール */
+    /** 管理画面を使えるロール（非公開のページもこのロール以上なら見られる） */
     private const ROLE = 'editor';
+
+    /** 表示するロールの選択肢（値は PluginApi のアクセス権と同じ） */
+    public const VIEW_ROLES = [
+        'public' => '全員',
+        'login'  => 'ログインした人（閲覧者以上）',
+        'author' => '投稿者以上',
+        'editor' => '編集者以上',
+        'admin'  => '管理者のみ',
+    ];
+
+    /** テーブルの版（列を追加したら増やす） */
+    private const SCHEMA = 2;
 
     private string $table;
 
     public function __construct(private readonly PluginApi $api)
     {
         $this->table = $api->table('pages');
+    }
+
+    /** 古い版のテーブルに列を追加する（何度呼んでも大丈夫） */
+    public static function migrate(PluginApi $api): void
+    {
+        if ((int) $api->setting('schema', '1') >= self::SCHEMA) {
+            return;
+        }
+        $t = $api->table('pages');
+        $cols = array_column($api->db()->query("PRAGMA table_info($t)")->fetchAll(), 'name');
+        if ($cols && !in_array('view_role', $cols, true)) {
+            $api->db()->exec("ALTER TABLE $t ADD COLUMN view_role TEXT NOT NULL DEFAULT 'public'");
+        }
+        $api->saveSetting('schema', (string) self::SCHEMA);
     }
 
     public function register(): void
@@ -30,16 +56,17 @@ final class PagesPlugin
 
         $api->adminPage('', '固定ページ', fn() => $this->admin(), self::ROLE);
 
-        // ヘッダーのメニュー（「メニューに表示」にした公開中のページ）。サイト設定 → ヘッダーで個別に隠せる
+        // ヘッダーのメニュー（「メニューに表示」にした公開中のページ。表示するロールの人にだけ出る）。
+        // サイト設定 → ヘッダーで個別に隠せる
         foreach ($this->published() as $p) {
             if ((int) $p['show_in_nav'] === 1) {
-                $api->navLink($p['title'], self::path($p['slug']));
+                $api->navLink($p['title'], self::path($p['slug']), self::viewRole($p));
             }
         }
 
-        // サイドバー：公開中のページの一覧（サイト設定 → サイドバーで並び順・表示を変えられる）
+        // サイドバー：見られる公開中のページの一覧（サイト設定 → サイドバーで並び順・表示を変えられる）
         $api->widget('固定ページ', function (): string {
-            $pages = $this->published();
+            $pages = array_values(array_filter($this->published(), fn(array $p) => $this->api->can(self::viewRole($p))));
             return $pages ? $this->api->render('widget', ['pages' => $pages]) : '';
         }, 40);
 
@@ -55,12 +82,19 @@ final class PagesPlugin
         return '/page/' . rawurlencode($slug);
     }
 
+    /** ページの表示するロール（不明な値は安全側の「管理者のみ」にする） */
+    public static function viewRole(array $page): string
+    {
+        $role = (string) ($page['view_role'] ?? 'public');
+        return isset(self::VIEW_ROLES[$role]) ? $role : 'admin';
+    }
+
     /** 公開中のページ（表示順） */
     private function published(): array
     {
         static $cache = null;
         return $cache ??= db_all(
-            "SELECT id, title, slug, show_in_nav FROM {$this->table} WHERE is_published = 1 ORDER BY sort_order, id"
+            "SELECT id, title, slug, show_in_nav, view_role FROM {$this->table} WHERE is_published = 1 ORDER BY sort_order, id"
         );
     }
 
@@ -74,9 +108,14 @@ final class PagesPlugin
             "SELECT p.*, u.display_name AS author_name FROM {$this->table} p LEFT JOIN users u ON u.id = p.author_id WHERE p.slug = ?",
             [$slug]
         );
-        $canEdit = Auth::atLeast(self::ROLE);
-        if ($page === null || (!(int) $page['is_published'] && !$canEdit)) {
+        if ($page === null) {
             abort(404);
+        }
+        $canEdit = Auth::atLeast(self::ROLE);
+        // 非公開のページは編集者以上だけ（それ以外の人には 404）。公開中で表示するロールに足りない人には 403
+        $need = (int) $page['is_published'] ? self::viewRole($page) : self::ROLE;
+        if (!$canEdit && !$this->api->can($need)) {
+            abort((int) $page['is_published'] ? 403 : 404);
         }
         $this->api->view('page', [
             'page'    => $page,
@@ -118,7 +157,7 @@ final class PagesPlugin
         $next = (int) db_val("SELECT COALESCE(MAX(sort_order), 0) + 10 FROM {$this->table}");
         return [
             'id' => null, 'title' => '', 'slug' => '', 'content' => '', 'sort_order' => $next,
-            'is_published' => 1, 'show_in_nav' => 0, 'created_at' => null, 'updated_at' => null,
+            'is_published' => 1, 'show_in_nav' => 0, 'view_role' => 'public', 'created_at' => null, 'updated_at' => null,
         ];
     }
 
@@ -139,6 +178,7 @@ final class PagesPlugin
             'sort_order'   => (int) input('sort_order'),
             'is_published' => checked('is_published') ? 1 : 0,
             'show_in_nav'  => checked('show_in_nav') ? 1 : 0,
+            'view_role'    => input('view_role', 'public'),
         ];
 
         $errors = [];
@@ -160,6 +200,9 @@ final class PagesPlugin
         if ($data['sort_order'] < -100000 || $data['sort_order'] > 100000) {
             $errors[] = '表示順は -100000〜100000 の数値で入力してください。';
         }
+        if (!isset(self::VIEW_ROLES[$data['view_role']])) {
+            $errors[] = '表示するロールを選んでください。';
+        }
         if ($errors) {
             $this->form(['id' => $current['id'] ?? null, 'created_at' => $current['created_at'] ?? null,
                 'updated_at' => $current['updated_at'] ?? null] + $data, $errors);
@@ -168,19 +211,19 @@ final class PagesPlugin
         $now = now();
         if ($current === null) {
             db_exec(
-                "INSERT INTO {$this->table} (title, slug, content, sort_order, is_published, show_in_nav, author_id, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO {$this->table} (title, slug, content, sort_order, is_published, show_in_nav, view_role, author_id, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [$data['title'], $data['slug'], $data['content'], $data['sort_order'], $data['is_published'],
-                 $data['show_in_nav'], current_user()['id'] ?? null, $now, $now]
+                 $data['show_in_nav'], $data['view_role'], current_user()['id'] ?? null, $now, $now]
             );
             $id = (int) db()->lastInsertId();
             $msg = '固定ページを作成しました。';
         } else {
             db_exec(
-                "UPDATE {$this->table} SET title = ?, slug = ?, content = ?, sort_order = ?, is_published = ?, show_in_nav = ?, updated_at = ?
+                "UPDATE {$this->table} SET title = ?, slug = ?, content = ?, sort_order = ?, is_published = ?, show_in_nav = ?, view_role = ?, updated_at = ?
                   WHERE id = ?",
                 [$data['title'], $data['slug'], $data['content'], $data['sort_order'], $data['is_published'],
-                 $data['show_in_nav'], $now, $id]
+                 $data['show_in_nav'], $data['view_role'], $now, $id]
             );
             $msg = '固定ページを更新しました。';
         }

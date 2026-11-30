@@ -75,7 +75,17 @@ $isNew = empty($page['id']);
         </p>
       <?php endif; ?>
       <label class="check"><input type="checkbox" name="is_published" value="1"<?= (int) $page['is_published'] ? ' checked' : '' ?>> 公開する</label>
-      <p class="form-help">非公開のページは、編集者以上の人だけが表示できます。</p>
+      <p class="form-help">非公開のページは、編集者以上の人だけが表示できます（下書きに使えます）。</p>
+      <div class="form-row">
+        <label class="form-label" for="view_role">表示するロール</label>
+        <select class="form-control" id="view_role" name="view_role">
+          <?php foreach (PagesPlugin::VIEW_ROLES as $value => $label): ?>
+            <option value="<?= e($value) ?>"<?= PagesPlugin::viewRole($page) === $value ? ' selected' : '' ?>><?= e($label) ?></option>
+          <?php endforeach; ?>
+        </select>
+        <p class="form-help">公開中のページを見られる人です。見られない人には、メニューやサイドバーのリンクも出ません。
+          <?php if (App::isPrivate()): ?>会員限定サイトなので、「全員」でもログインした人だけが見られます。<?php endif; ?></p>
+      </div>
       <div class="panel__actions">
         <button class="btn btn--primary btn--block" type="submit"><?= $isNew ? '保存する' : '更新する' ?></button>
         <?php if (!$isNew): ?>

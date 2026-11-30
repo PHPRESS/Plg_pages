@@ -29,6 +29,7 @@
               <?php else: ?>
                 <span class="badge">非公開</span>
               <?php endif; ?>
+              <?php if (PagesPlugin::viewRole($p) !== 'public'): ?><span class="badge"><?= e(PagesPlugin::VIEW_ROLES[PagesPlugin::viewRole($p)]) ?></span><?php endif; ?>
               <?php if ((int) $p['show_in_nav']): ?><span class="badge badge--accent">メニュー</span><?php endif; ?>
             </td>
             <td data-label="更新日" class="nowrap"><?= e(fmt_date($p['updated_at'], 'Y.m.d H:i')) ?></td>
