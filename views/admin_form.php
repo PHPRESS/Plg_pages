@@ -13,7 +13,7 @@ $isNew = empty($page['id']);
   <h1 class="adm-head__title"><?= $isNew ? '固定ページを追加' : '固定ページを編集' ?></h1>
   <div class="adm-head__actions">
     <?php if (!$isNew): ?>
-      <a class="btn" href="<?= e($api->url(PagesPlugin::path($page['slug']))) ?>" target="_blank" rel="noopener">ページを表示 ↗</a>
+      <a class="btn" href="<?= e($api->url(PagesPlugin::pathOf($page))) ?>" target="_blank" rel="noopener">ページを表示 ↗</a>
       <a class="btn" href="<?= e($api->adminUrl('', ['action' => 'new'])) ?>">＋ 新規追加</a>
     <?php endif; ?>
     <a class="btn" href="<?= e($api->adminUrl()) ?>">一覧へ</a>
@@ -98,7 +98,7 @@ $isNew = empty($page['id']);
       <h2 class="panel__title"><label for="slug">スラッグ（URL）</label></h2>
       <input class="form-control" type="text" id="slug" name="slug" maxlength="100" required
              pattern="[a-z0-9][a-z0-9_\-]*" placeholder="例: about" value="<?= e($page['slug']) ?>">
-      <p class="form-help">半角英小文字・数字・<code>-</code>・<code>_</code>。ページは <code><?= e($api->url('/page/')) ?>{スラッグ}</code> で表示されます。</p>
+      <p class="form-help">半角英小文字・数字・<code>-</code>・<code>_</code>。ページは <code><?= e($api->url(PagesPlugin::rootUrls() ? '/' : '/page/')) ?>{スラッグ}</code> で表示されます。</p>
     </section>
 
     <section class="panel">
