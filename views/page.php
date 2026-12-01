@@ -9,15 +9,18 @@
 <div class="layout">
   <div class="layout__main">
     <article class="entry entry--page">
-      <header class="entry__header">
-        <?php if (!(int) $page['is_published']): ?>
-          <p class="alert alert--info">このページは非公開です（編集者以上の人だけに表示されています）。</p>
-        <?php endif; ?>
-        <h1 class="entry__title"><?= e($page['title']) ?></h1>
-        <?php if ($canEdit): ?>
-          <a class="btn btn--sm" href="<?= e($api->adminUrl('', ['id' => (int) $page['id']])) ?>">このページを編集</a>
-        <?php endif; ?>
-      </header>
+      <?php // タイトルはメニューと <title> にだけ使い、ページ上には出さない（読み上げ用に見出しは残す） ?>
+      <h1 class="visually-hidden"><?= e($page['title']) ?></h1>
+      <?php if (!(int) $page['is_published'] || $canEdit): ?>
+        <header class="entry__header">
+          <?php if (!(int) $page['is_published']): ?>
+            <p class="alert alert--info">このページは非公開です（編集者以上の人だけに表示されています）。</p>
+          <?php endif; ?>
+          <?php if ($canEdit): ?>
+            <a class="btn btn--sm" href="<?= e($api->adminUrl('', ['id' => (int) $page['id']])) ?>">このページを編集</a>
+          <?php endif; ?>
+        </header>
+      <?php endif; ?>
 
       <div class="entry-content">
         <?= $html ?>
